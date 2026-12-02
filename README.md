@@ -1,4 +1,9 @@
-# K-CELEB (케이셀럽) — 글로벌 쇼핑몰 프로토타입
+# K-CELEB (케이셀럽) — 글로벌 쇼핑몰
+
+**운영 주소**: https://www.kceleb.kr · **관리자**: https://www.kceleb.kr/admin (자세한 사용법은 [ADMIN.md](ADMIN.md))
+
+상품·주문은 Cloudflare D1에 저장되고, 관리자 페이지에서 등록·수정·삭제, 주문 상태 변경, 구글 시트 1클릭 동기화가 됩니다.
+아래는 초기 정적 프로토타입 설명입니다.
 
 `www.kceleb.kr` 기획서(2026-12-02)와 함께 전달된 **동작하는 웹 프로토타입**입니다.
 이미지 목업이 아니라 브라우저에서 실제로 눌러볼 수 있는 사이트입니다.
@@ -30,7 +35,13 @@
 index.html        화면 마크업
 css/style.css     스타일 (반응형 포함)
 css/fonts.css     Inter 웹폰트 (@font-face)
-js/data.js        상품·국가·환율·리뷰 데이터
+js/data.js        기본 상품·국가·환율·리뷰 데이터 (API 실패 시 폴백)
+js/live.js        D1 API에서 상품 실시간 로드
+js/admin.js       관리자 페이지 동작
+css/admin.css     관리자 페이지 스타일
+admin.html        관리자 페이지
+_worker.js        (빌드 산출물) API·정적 서빙 워커
+tools/            worker.src.js + build.py (빌드·배포)
 js/i18n.js        5개 언어 사전
 js/app.js         화면 렌더링·상태·이벤트
 img/              상품·히어로 이미지 (AI 생성 목업)

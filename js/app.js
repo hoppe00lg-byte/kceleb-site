@@ -27,7 +27,8 @@
     q: '',
     coStep: 1,
     pay: '',
-    order: null
+    order: null,
+    customer: null
   };
   if (!KC.I18N[state.lang]) state.lang = 'en';
   if (!KC.COUNTRIES.some(function (c) { return c.code === state.country; })) state.country = 'US';
@@ -466,9 +467,11 @@
         '<div class="co-nav"><button class="btn btn-ghost" id="to1">' + t('co.back') + '</button><button class="btn btn-pri" id="to3">' + t('co.next') + '</button></div></div>';
     } else {
       var pm = payList().filter(function (p) { return p.id === state.pay; })[0] || payList()[0];
+      var cu = state.customer || {};
       main = '<div class="co-main"><h4>' + t('co.step3') + '</h4>' +
         '<div style="border:1px solid #eae5e0;padding:16px;font-size:12.5px;line-height:1.8">' +
-        '<b>Maria Lopez</b><br>1200 Market Street, Apt 4B<br>San Francisco, 94102<br>' + country().name[state.lang] + '<br>maria@example.com · +1 415 555 0182</div>' +
+        '<b>' + (cu.name || '') + '</b><br>' + (cu.addr || '') + '<br>' + (cu.city || '') + ', ' + (cu.zip || '') + '<br>' + country().name[state.lang] + '<br>' +
+        (cu.email || '') + ' · ' + (cu.phone || '') + '</div>' +
         '<div style="border:1px solid #eae5e0;border-top:0;padding:14px 16px;font-size:12.5px"><b>' + t('co.method') + '</b><br><span class="lg" style="display:inline-block;margin-top:4px">' + pm.lg + '</span> ' + pm.label + '</div>' +
         '<div class="co-nav"><button class="btn btn-ghost" id="to2b">' + t('co.back') + '</button><button class="btn btn-rose" id="place">' + t('co.place') + '</button></div>' +
         '<div class="fine">' + t('co.payNote') + '</div></div>';
@@ -476,16 +479,39 @@
     wrap.innerHTML = main + side;
 
     var bind = function (id, fn) { var el = $('#' + id); if (el) el.onclick = fn; };
-    bind('to2', function () { state.coStep = 2; renderCo(); });
+    bind('to2', function () { captureCustomer(); state.coStep = 2; renderCo(); });
     bind('to1', function () { state.coStep = 1; renderCo(); });
     bind('to2b', function () { state.coStep = 2; renderCo(); });
     bind('to3', function () { state.coStep = 3; renderCo(); });
     bind('place', function () {
       var b = $('#place'); b.textContent = t('co.paying'); b.disabled = true;
-      setTimeout(function () {
-        state.order = { no: 'KC-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + Math.floor(1000 + Math.random() * 8999) };
+      var localNo = 'KC-' + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + Math.floor(1000 + Math.random() * 8999);
+      var done = function (no) {
+        state.order = { no: no || localNo };
+        state.cart = [];
         save(); renderCo();
-      }, 900);
+      };
+      var payload = {
+        items: state.cart.map(function (i) { return { id: i.id, q: i.q }; }),
+        customer: state.customer || {},
+        country: state.country,
+        lang: state.lang,
+        pay: state.pay,
+        shipping: shipCost()
+      };
+      var sent = false;
+      try {
+        sent = fetch('/api/orders', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).then(function (r) { return r.json(); }).then(function (j) {
+          return j && j.ok ? j.no : null;
+        }).catch(function () { return null; });
+      } catch (e) { sent = Promise.resolve(null); }
+      Promise.resolve(sent).then(function (no) {
+        setTimeout(function () { done(no); }, 500);
+      });
     });
     var fc = $('#fCountry');
     if (fc) fc.onchange = function () {
@@ -499,6 +525,16 @@
         $('#cardf').classList.toggle('on', state.pay === 'card');
       };
     });
+  }
+
+  function captureCustomer() {
+    var g = function (id) { var el = $('#' + id); return el ? el.value.trim() : ''; };
+    state.customer = {
+      name: g('fName'), email: g('fEmail'), phone: g('fPhone'),
+      addr: g('fAddr') + (g('fAddr2') ? ' ' + g('fAddr2') : ''),
+      city: g('fCity'), zip: g('fZip'), country: state.country
+    };
+    save();
   }
 
   /* ---------- product modal ---------- */
@@ -616,7 +652,19 @@
   }
 
   /* ---------- init ---------- */
-  applyLang();
-  tick(); setInterval(tick, 1000);
-  setInterval(function () { if (!$('#coModal').classList.contains('on')) return; }, 30000);
+  var booted = false;
+  function boot() {
+    if (booted) return;
+    booted = true;
+    applyLang();
+    tick(); setInterval(tick, 1000);
+  }
+  if (window.KC_READY_PROMISE) {
+    Promise.race([
+      window.KC_READY_PROMISE,
+      new Promise(function (res) { setTimeout(res, 1500); })
+    ]).then(boot);
+  } else {
+    boot();
+  }
 })();

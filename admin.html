@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>K-CELEB 관리자</title>
+<link rel="stylesheet" href="css/fonts.css">
+<link rel="stylesheet" href="css/admin.css?v=20261202b">
+</head>
+<body>
+
+<!-- 로그인 -->
+<div class="gate" id="gate">
+  <form class="gate-card" id="loginForm" autocomplete="on">
+    <div class="gate-brand">K<i>–</i>CELEB</div>
+    <div class="gate-sub">관리자 페이지</div>
+    <label>비밀번호</label>
+    <input type="password" id="pw" autocomplete="current-password" placeholder="관리자 비밀번호" required>
+    <button class="btn btn-pri block" id="loginBtn" type="submit">로그인</button>
+    <p class="gate-err" id="gateErr"></p>
+    <p class="gate-fine">이 페이지는 상품·주문 관리용입니다. 주소를 아는 사람이라도 비밀번호 없이는 들어올 수 없습니다.</p>
+  </form>
+</div>
+
+<!-- 본문 -->
+<div class="app" id="app" hidden>
+  <header class="top">
+    <div class="wrap">
+      <div class="brand"><span class="wm">K<i>–</i>CELEB</span><span class="tag">ADMIN</span></div>
+      <nav class="tabs" id="tabs">
+        <button data-tab="products" class="on">상품 관리</button>
+        <button data-tab="orders">주문 관리</button>
+        <button data-tab="sheet">구글 시트</button>
+        <button data-tab="ai">AI 등록·설정</button>
+      </nav>
+      <div class="topr">
+        <a class="lnk" href="/" target="_blank" rel="noopener">쇼핑몰 보기 ↗</a>
+        <button class="lnk" id="logout">로그아웃</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+
+    <!-- 상품 -->
+    <section class="pane on" id="pane-products">
+      <div class="pane-h">
+        <div>
+          <h2>상품 관리</h2>
+          <p class="sub">상품을 등록·수정하면 쇼핑몰에 바로 반영됩니다. (최대 30초 캐시)</p>
+        </div>
+        <div class="pane-a">
+          <input type="search" id="pSearch" placeholder="상품명 검색">
+          <button class="btn btn-pri" id="pNew">+ 새 상품</button>
+        </div>
+      </div>
+      <div class="stats" id="pStats"></div>
+      <div class="tablewrap">
+        <table class="tbl" id="pTable">
+          <thead><tr><th>이미지</th><th>상품명</th><th>카테고리</th><th class="num">가격</th><th class="num">재고</th><th>노출</th><th class="act"></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 주문 -->
+    <section class="pane" id="pane-orders">
+      <div class="pane-h">
+        <div><h2>주문 관리</h2><p class="sub">쇼핑몰에서 접수된 주문과 문의를 확인하고 상태를 바꿉니다.</p></div>
+        <div class="pane-a"><button class="btn btn-ghost" id="oReload">새로고침</button></div>
+      </div>
+      <div class="chips" id="oChips"></div>
+      <div class="tablewrap">
+        <table class="tbl" id="oTable">
+          <thead><tr><th>주문번호</th><th>일시</th><th>주문자</th><th>상품</th><th class="num">금액</th><th>상태</th><th class="act"></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="empty" id="oEmpty" hidden>아직 주문이 없습니다. 쇼핑몰에서 주문이 들어오면 여기에 표시됩니다.</div>
+    </section>
+
+    <!-- 시트 -->
+    <section class="pane" id="pane-sheet">
+      <div class="pane-h"><div><h2>구글 시트 연동</h2><p class="sub">시트에 상품을 적어두고 버튼 한 번으로 쇼핑몰 DB에 반영합니다.</p></div></div>
+      <div class="card">
+        <h3>1. 시트 주소</h3>
+        <p class="fine">구글 시트를 <b>링크가 있는 모든 사용자 · 뷰어</b>로 공유한 뒤 주소를 붙여넣으세요. (<code>/spreadsheets/d/…</code> 주소 또는 게시된 CSV 주소)</p>
+        <div class="row">
+          <input type="url" id="sheetUrl" placeholder="https://docs.google.com/spreadsheets/d/…">
+          <button class="btn btn-ghost" id="sheetSave">저장</button>
+        </div>
+        <div class="row" style="margin-top:14px">
+          <button class="btn btn-pri" id="sheetSync">구글 시트 동기화</button>
+          <button class="btn btn-ghost" id="sheetExport">현재 상품 CSV 내려받기</button>
+          <span class="fine" id="sheetMeta"></span>
+        </div>
+        <div class="log" id="sheetLog" hidden></div>
+      </div>
+      <div class="card">
+        <h3>2. CSV 파일·붙여넣기로 반영</h3>
+        <p class="fine">시트를 공유하지 않고 엑셀/시트에서 <b>CSV로 저장</b>했거나 표를 복사했다면 여기서 바로 반영할 수 있습니다. (탭·쉼표 구분 모두 인식)</p>
+        <textarea id="csvText" rows="7" placeholder="id,name_ko,카테고리,가격,재고,이미지URL,설명 …"></textarea>
+        <div class="row">
+          <input type="file" id="csvFile" accept=".csv,.tsv,.txt">
+          <label class="chk"><input type="checkbox" id="csvTranslate" checked> 빈 외국어 칸 자동 번역</label>
+          <button class="btn btn-pri" id="csvGo">CSV 반영</button>
+        </div>
+        <div class="log" id="csvLog" hidden></div>
+      </div>
+      <div class="card">
+        <h3>3. 시트 열 이름 (첫 줄)</h3>
+        <p class="fine">아래 이름 중 아무거나 써도 인식합니다.</p>
+        <div class="cols" id="sheetCols"></div>
+      </div>
+    </section>
+
+    <!-- AI -->
+    <section class="pane" id="pane-ai">
+      <div class="pane-h"><div><h2>AI 등록·설정</h2><p class="sub">쫑이(어시스턴트)가 채팅으로 받은 상품을 5개국어로 번역해 바로 등록할 수 있는 통로입니다.</p></div></div>
+      <div class="card">
+        <h3>AI 등록 키</h3>
+        <p class="fine">이 키를 가진 요청만 상품을 등록할 수 있습니다. 외부에 공개하지 마세요.</p>
+        <div class="row"><input type="text" id="aiKey" readonly><button class="btn btn-ghost" id="aiCopy">복사</button><button class="btn btn-ghost" id="aiRotate">키 재발급</button></div>
+        <h3 style="margin-top:26px">호출 방법 (예시)</h3>
+        <pre id="aiDoc"></pre>
+      </div>
+      <div class="card">
+        <h3>비밀번호 변경</h3>
+        <div class="row"><input type="password" id="pwCur" placeholder="현재 비밀번호"><input type="password" id="pwNew" placeholder="새 비밀번호 (8자 이상)"><button class="btn btn-pri" id="pwGo">변경</button></div>
+        <p class="fine" id="pwMsg"></p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- 상품 편집 모달 -->
+<div class="modal" id="pModal" hidden>
+  <div class="sheet">
+    <div class="sheet-h">
+      <h3 id="pmTitle">새 상품</h3>
+      <button class="x" id="pmClose" aria-label="닫기">✕</button>
+    </div>
+    <div class="sheet-b">
+      <div class="grid2">
+        <div class="fld"><label>한국어 상품명 *</label><input id="fNameKo" placeholder="예: 로즈 글로우 앰플"></div>
+        <div class="fld"><label>카테고리</label>
+          <select id="fCat">
+            <option value="skincare">스킨케어</option>
+            <option value="makeup">메이크업</option>
+            <option value="hairbody">헤어·바디</option>
+            <option value="kfood">K-푸드</option>
+            <option value="lifestyle">생활용품</option>
+            <option value="goods">K-굿즈</option>
+          </select>
+        </div>
+        <div class="fld"><label>판매가 (원) *</label><input id="fPrice" type="number" min="0" step="100" placeholder="29000"></div>
+        <div class="fld"><label>정가 (원, 할인 전)</label><input id="fWas" type="number" min="0" step="100" placeholder="38000"></div>
+        <div class="fld"><label>재고 수량</label><input id="fStock" type="number" min="0" step="1" placeholder="50"></div>
+        <div class="fld"><label>용량·사이즈</label><input id="fSize" placeholder="30 ml"></div>
+      </div>
+      <div class="fld"><label>한국어 설명</label><textarea id="fDescKo" rows="3" placeholder="상품 설명 (비우면 번역해서 채울 수 있습니다)"></textarea></div>
+      <div class="fld"><label>이미지</label>
+        <div class="imgrow">
+          <div class="thumb" id="fThumb">사진 없음</div>
+          <div class="imgin">
+            <input type="file" id="fFile" accept="image/*">
+            <input type="url" id="fImgUrl" placeholder="또는 이미지 URL (https://…)">
+            <span class="fine">사진은 자동으로 가로 900px 이하로 줄여 저장합니다.</span>
+          </div>
+        </div>
+      </div>
+      <div class="fld"><label>옵션</label>
+        <div class="opts">
+          <label class="chk"><input type="checkbox" id="fVisible" checked> 쇼핑몰에 노출</label>
+          <label class="chk"><input type="checkbox" id="fBest"> 베스트</label>
+          <label class="chk"><input type="checkbox" id="fDeal"> 타임딜</label>
+        </div>
+      </div>
+
+      <div class="langblock">
+        <div class="langtabs" id="langTabs">
+          <button data-l="en" class="on">EN</button><button data-l="es">ES</button><button data-l="zh">中文</button><button data-l="ru">RU</button><button data-l="vi">VI</button>
+        </div>
+        <div class="langrow">
+          <span class="lg" id="langTag">EN</span>
+          <button class="btn btn-ghost sm" id="btnTranslate">한국어에서 자동 번역</button>
+          <span class="fine" id="trMsg"></span>
+        </div>
+        <input id="fNameLang" placeholder="상품명 (해당 언어)">
+        <textarea id="fDescLang" rows="3" placeholder="상품 설명 (해당 언어)"></textarea>
+      </div>
+      <p class="err" id="pmErr"></p>
+    </div>
+    <div class="sheet-f">
+      <button class="btn btn-ghost" id="pmDelete">삭제</button>
+      <div class="spacer"></div>
+      <button class="btn btn-ghost" id="pmCancel">취소</button>
+      <button class="btn btn-pri" id="pmSave">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 주문 상세 -->
+<div class="modal" id="oModal" hidden>
+  <div class="sheet narrow">
+    <div class="sheet-h"><h3 id="omTitle">주문 상세</h3><button class="x" id="omClose">✕</button></div>
+    <div class="sheet-b" id="omBody"></div>
+    <div class="sheet-f"><button class="btn btn-ghost" id="omCancel">닫기</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="js/admin.js?v=20261202b"></script>
+</body>
+</html>

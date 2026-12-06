@@ -5,6 +5,10 @@
    ========================================================================= */
 
 const SEED = __SEED_JSON__;
+/* 배포되는 정적 파일 목록 — 없는 주소를 200 HTML 로 돌려주던 SPA 폴백을 막기 위해
+   워커가 직접 존재 여부를 판단합니다(build.py 가 주입). */
+const ASSET_PATHS = __ASSET_PATHS__;
+const ASSET_SET = new Set(ASSET_PATHS);
 
 const LANGS = ['en', 'es', 'zh', 'ru', 'vi'];
 const ALL_LANGS = ['ko'].concat(LANGS);
@@ -817,23 +821,63 @@ async function importCsv(env, text, opts) {
 }
 
 /* ---------------- entry ---------------- */
+/* 보안 헤더·www 통일 — Pages advanced mode(_worker.js)에서는 _headers/_redirects 가
+   적용되지 않으므로 여기서 직접 붙입니다(2026-12-07 기술 SEO 수정). */
+const APEX_HOST = 'kceleb.kr';
+
+function withSecurityHeaders(res, url) {
+  let out = res;
+  try {
+    const h = new Headers(res.headers);
+    h.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
+    if (!h.has('x-content-type-options')) h.set('x-content-type-options', 'nosniff');
+    if (!h.has('x-frame-options')) h.set('x-frame-options', 'SAMEORIGIN');
+    if (!h.has('referrer-policy')) h.set('referrer-policy', 'strict-origin-when-cross-origin');
+    h.set('permissions-policy', 'geolocation=(), microphone=(), camera=()');
+    if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) {
+      h.set('x-robots-tag', 'noindex, nofollow');
+    }
+    out = new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+  } catch (e) { /* 헤더를 붙이지 못해도 응답은 그대로 보냅니다 */ }
+  return out;
+}
+
+/* 없는 주소 → 진짜 404 (+ 404.html 본문). SPA 폴백으로 index.html 이 200 으로 나가던 문제를 막습니다. */
+async function notFound(env, request, url) {
+  try {
+    const res = await env.ASSETS.fetch(new Request(new URL('/404.html', url.origin).toString(), { headers: request.headers }));
+    if (res.status === 200) {
+      const h = new Headers(res.headers);
+      h.set('content-type', 'text/html; charset=utf-8');
+      h.set('x-robots-tag', 'noindex, follow');
+      return new Response(res.body, { status: 404, statusText: 'Not Found', headers: h });
+    }
+  } catch (e) { /* 아래 기본 응답으로 */ }
+  return new Response('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Page not found — K-CELEB</title><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><h1>Page not found</h1><p><a href="/">Back to K-CELEB</a></p></body></html>', {
+    status: 404, headers: { 'content-type': 'text/html; charset=utf-8' }
+  });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     try {
-      if (url.pathname.startsWith('/api/')) return await api(request, env, url);
-      let res = await env.ASSETS.fetch(request);
-      if (res.status === 404) {
-        // clean URL fallback: /admin -> /admin.html, 그 외 -> /index.html 없음(404 유지)
-        const path = url.pathname.replace(/\/+$/, '');
-        if (path && !/\.[a-z0-9]{1,6}$/i.test(path)) {
-          try {
-            const alt = await env.ASSETS.fetch(new Request(new URL(path + '.html', url.origin).toString(), { headers: request.headers }));
-            if (alt.status === 200) res = new Response(alt.body, alt);
-          } catch (e) { /* ignore */ }
-        }
+      /* www.kceleb.kr → https://kceleb.kr (301) — 대표 주소 하나로 통일 */
+      if (url.hostname === 'www.' + APEX_HOST) {
+        return Response.redirect('https://' + APEX_HOST + url.pathname + url.search, 301);
       }
-      return res;
+      if (url.pathname.startsWith('/api/')) return await api(request, env, url);
+
+      /* 이 사이트에 실제로 있는 주소인지 먼저 확인 — 없으면 404 */
+      let key = url.pathname;
+      try { key = decodeURIComponent(key); } catch (e) { /* 그대로 사용 */ }
+      key = key.replace(/\/+$/, '') || '/';
+      if (key === '/') key = '/index.html';
+      else if (!/\.[a-z0-9]{1,6}$/i.test(key)) key = key + '.html';
+      if (!ASSET_SET.has(key)) return withSecurityHeaders(await notFound(env, request, url), url);
+
+      const res = await env.ASSETS.fetch(request);
+      return withSecurityHeaders(res, url);
     } catch (e) {
       const msg = e && e.message ? e.message : String(e);
       if (url.pathname.startsWith('/api/')) {

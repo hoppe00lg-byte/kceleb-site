@@ -103,7 +103,17 @@ def build():
     seed = json.dumps(seed_json(), ensure_ascii=False, separators=(",", ":"))
     if "__SEED_JSON__" not in src:
         raise SystemExit("worker.src.js 에 __SEED_JSON__ 자리표시자가 없습니다")
-    worker = src.replace("__SEED_JSON__", seed)
+    if "__ASSET_PATHS__" not in src:
+        raise SystemExit("worker.src.js 에 __ASSET_PATHS__ 자리표시자가 없습니다")
+    # _worker.js 를 빼고 실제로 배포되는 정적 파일 목록 — 워커가 없는 주소를 404 로 돌려주는 데 씁니다.
+    asset_paths = []
+    for root, dirs, fs in os.walk(BUILD):
+        for f in fs:
+            rel = "/" + os.path.relpath(os.path.join(root, f), BUILD).replace(os.sep, "/")
+            if rel != "/_worker.js":
+                asset_paths.append(rel)
+    worker = src.replace("__SEED_JSON__", seed).replace(
+        "__ASSET_PATHS__", json.dumps(sorted(asset_paths), ensure_ascii=False, separators=(",", ":")))
     open(os.path.join(BUILD, "_worker.js"), "w", encoding="utf-8").write(worker)
 
     files = []
